@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F4F1EA">
+<title>Kelma</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFFFF; --ink:#2B2B2B; --muted:#6F6A60;
+  --acc:#3F7F7A; --acc2:#5E9C96; --acc3:#86B8B1; --line:#E2DDD2;
+  --rien:#B9B3A7; --warn:#B5614B;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Arabic",sans-serif}
+body{padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+[hidden]{display:none!important}
+
+/* En-tête enfant */
+#top{display:flex;align-items:center;justify-content:space-between;padding:14px 18px}
+.brand{font-size:24px;font-weight:700;color:var(--acc)}
+.brand span{font-weight:500;color:var(--muted);margin-left:6px}
+#gear{position:relative;width:52px;height:52px;border-radius:50%;background:var(--card);font-size:24px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.08);user-select:none;-webkit-user-select:none;touch-action:none}
+#gear::after{content:"";position:absolute;left:0;bottom:0;width:100%;height:0;background:rgba(63,127,122,.35)}
+#gear.hold::after{animation:fill 1.5s linear forwards}
+@keyframes fill{to{height:100%}}
+#hint{text-align:center;color:var(--muted);font-size:12px;margin:4px 0 24px}
+
+/* Grille de cartes */
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px;padding:4px 16px 8px}
+.card{background:var(--card);border-radius:22px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 2px 6px rgba(0,0,0,.06);transition:transform .15s}
+.card:active{transform:scale(.96)}
+.card .emo,.card img{width:100%;aspect-ratio:1;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:68px;object-fit:cover;background:#F8F6F1}
+.card .lbl{font-size:22px;font-weight:600;text-align:center;line-height:1.2}
+.empty{grid-column:1/-1;text-align:center;color:var(--muted);padding:40px}
+
+/* Lecteur */
+.overlay{position:fixed;inset:0;z-index:10;overflow:auto}
+#player{background:#EAE6DC;display:flex;flex-direction:column;align-items:center;padding:16px 16px 24px}
+.stage{position:relative;width:100%;max-width:640px;background:#000;border-radius:22px;overflow:hidden;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center}
+.stage.portrait{aspect-ratio:3/4;width:auto;height:58vh;max-width:100%}
+#vid{width:100%;height:100%;object-fit:contain;background:#000}
+#fallback{position:absolute;inset:0;background:#F8F6F1;display:flex;align-items:center;justify-content:center}
+#fbPic{width:70%;max-width:340px}
+#fbPic .emo,#fbPic img{width:100%;aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:140px;object-fit:cover;border-radius:20px}
+#bigPlay{position:absolute;inset:0;margin:auto;width:110px;height:110px;border-radius:50%;background:rgba(255,255,255,.9);font-size:48px;color:var(--acc)}
+#ring{position:absolute;top:12px;right:12px;width:54px;height:54px;transform:rotate(-90deg);opacity:0;transition:opacity .3s}
+#ring circle{fill:none;stroke:var(--acc2);stroke-width:5;stroke-dasharray:106.8;stroke-dashoffset:0;opacity:.85}
+#ring.run{opacity:1}
+#ring.run circle{animation:ringgo var(--wait,8s) linear forwards}
+@keyframes ringgo{to{stroke-dashoffset:106.8}}
+#pword{font-size:44px;font-weight:700;margin:16px 0 0;text-align:center}
+#ptr{font-size:20px;color:var(--muted);min-height:24px;text-align:center}
+.pbar{display:flex;gap:10px;margin:12px 0 18px}
+.pbar button{background:var(--card);padding:12px 18px;border-radius:14px;font-size:17px}
+.parentLabel{font-size:13px;color:var(--muted);margin-bottom:8px}
+#resp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:100%;max-width:640px}
+#resp button{border-radius:16px;padding:14px 4px;font-size:16px;font-weight:600;color:#fff;display:flex;flex-direction:column;align-items:center;gap:4px}
+#resp button span{font-size:24px}
+#resp [data-r=rien]{background:var(--rien)}
+#resp [data-r=geste]{background:var(--acc3)}
+#resp [data-r=son]{background:var(--acc2)}
+#resp [data-r=mot]{background:var(--acc)}
+#resp.locked button{opacity:.5}
+#nomedia{margin-top:14px;font-size:14px;color:var(--muted);text-align:center;max-width:520px}
+
+/* Récompense */
+#reward{position:fixed;inset:0;z-index:30;pointer-events:none;overflow:hidden}
+.star{position:absolute;bottom:-60px;font-size:54px;color:#E3B55B;animation:rise 1.5s ease-out forwards}
+@keyframes rise{0%{transform:translateY(0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translateY(-75vh) scale(1.1);opacity:0}}
+@media (prefers-reduced-motion: reduce){.star{animation:fade 1.4s forwards;bottom:40%}@keyframes fade{0%{opacity:0}30%{opacity:1}100%{opacity:0}}}
+
+/* Espace parent */
+.sheet{background:var(--bg);padding:14px 16px 40px}
+.phead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.phead h2{margin:0;font-size:22px}
+.phead button,.ghost,.row button,.primary,.seg button{border-radius:12px;padding:10px 14px;font-size:15px}
+.phead button{background:var(--acc);color:#fff}
+.tabs{display:flex;gap:6px;margin:14px 0;overflow-x:auto}
+.tabs button{padding:9px 14px;border-radius:20px;background:var(--card);white-space:nowrap}
+.tabs button.on{background:var(--acc);color:#fff}
+.primary{background:var(--acc);color:#fff;width:100%;font-weight:600;padding:14px}
+.ghost{background:transparent;border:1px solid var(--line)!important}
+.danger{color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.row button{background:var(--card);border:1px solid var(--line)}
+.wlist{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.wrow{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:16px;padding:10px;text-align:left}
+.wrow.off{opacity:.5}
+.mini{width:58px;height:58px;flex:none}
+.mini .emo,.mini img{width:100%;height:100%;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:34px;object-fit:cover;background:#F8F6F1}
+.mini.big{width:96px;height:96px}
+.mini.big .emo{font-size:58px}
+.wtxt{display:flex;flex-direction:column;gap:3px;min-width:0}
+.wtxt b{font-size:19px}
+.wtxt span{color:var(--muted);font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#F1EEE6;color:var(--muted)}
+.chip.ok{background:#DCEBE8;color:var(--acc)}
+.box{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px}
+.box h3{margin:0 0 10px;font-size:16px}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:10px}
+.fld span{font-size:13px;color:var(--muted)}
+.fld input{font:inherit;font-size:18px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#FDFCF9}
+.vrow{border-top:1px solid var(--line);padding:10px 0}
+.vrow:first-child{border-top:0}
+.st{margin-left:8px;font-size:13px;color:var(--muted)}
+.st.ok{color:var(--acc)}
+.preview video{width:100%;border-radius:12px;margin-top:8px;background:#000}
+.check{display:flex;align-items:center;gap:10px;font-size:16px;padding:6px 0}
+.check input{width:22px;height:22px}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{background:#F1EEE6}
+.seg button.on{background:var(--acc);color:#fff}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border-radius:14px;padding:10px;text-align:center}
+.stat b{display:block;font-size:24px;color:var(--acc)}
+.stat span{font-size:12px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:7px 4px;text-align:center;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.day{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0}
+.day .d{width:78px;color:var(--muted)}
+.day .bar{flex:1;height:14px;background:#F1EEE6;border-radius:7px;overflow:hidden}
+.day .bar i{display:block;height:100%;background:var(--acc2)}
+.day .n{width:52px;text-align:right}
+.guide ol{padding-left:20px;line-height:1.55}
+.guide p{line-height:1.5}
+.note{font-size:13px;color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#2B2B2B;color:#fff;padding:10px 16px;border-radius:12px;z-index:40;font-size:14px;max-width:90vw}
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="brand">Kelma <span>كلمة</span></div>
+  <button id="gear" aria-label="Espace parent">⚙</button>
+</header>
+<main id="grid"></main>
+<p id="hint">Espace parent : maintenir ⚙ pendant 2 secondes</p>
+
+<div id="player" class="overlay" hidden>
+  <div class="stage">
+    <video id="vid" playsinline webkit-playsinline preload="auto"></video>
+    <div id="fallback" hidden><div id="fbPic"></div></div>
+    <button id="bigPlay" hidden aria-label="Lire">▶</button>
+    <svg id="ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/></svg>
+  </div>
+  <div id="pword" dir="auto"></div>
+  <div id="ptr"></div>
+  <div class="pbar">
+    <button id="replay">↻ Rejouer</button>
+    <button id="pclose">✕ Fermer</button>
+  </div>
+  <div class="parentLabel">Réponse de l'enfant (le parent touche)</div>
+  <div id="resp"></div>
+  <div id="nomedia" hidden>Pas encore de vidéo dans cette langue. Dis le mot toi-même en montrant l'objet, puis attends en silence.</div>
+</div>
+
+<div id="reward" hidden></div>
+
+<div id="parent" class="overlay sheet" hidden>
+  <div class="phead"><h2>Espace parent</h2><button id="pexit">Retour enfant</button></div>
+  <nav class="tabs">
+    <button data-tab="mots" class="on">Mots</button>
+    <button data-tab="journal">Journal</button>
+    <button data-tab="reglages">Réglages</button>
+    <button data-tab="guide">Guide</button>
+  </nav>
+  <section id="tab-mots"></section>
+  <section id="tab-journal" hidden></section>
+  <section id="tab-reglages" hidden></section>
+  <section id="tab-guide" class="guide" hidden></section>
+</div>
+
+<div id="editor" class="overlay sheet" hidden></div>
+<div id="toast" hidden></div>
+
+<script>
+'use strict';
+
+/* ---------- Données de base ---------- */
+const LANGS = {
+  dar: { name: 'Darija',   tts: 'ar' },
+  fr:  { name: 'Français', tts: 'fr-FR' },
+  en:  { name: 'English',  tts: 'en-US' }
+};
+const RESP = [
+  { k: 'rien',  l: 'Rien',  e: '·' },
+  { k: 'geste', l: 'Geste', e: '👉' },
+  { k: 'son',   l: 'Son',   e: '🔊' },
+  { k: 'mot',   l: 'Mot',   e: '💬' }
+];
+const DEFAULT_WORDS = [
+  { id: 'w1',  emoji: '💧', dar: 'الما',      tr: 'lma',     fr: 'eau',       en: 'water' },
+  { id: 'w2',  emoji: '🍞', dar: 'الخبز',     tr: 'lkhobz',  fr: 'pain',      en: 'bread' },
+  { id: 'w3',  emoji: '🥛', dar: 'الحليب',    tr: 'lhlib',   fr: 'lait',      en: 'milk' },
+  { id: 'w4',  emoji: '🍽️', dar: 'الماكلة',   tr: 'lmakla',  fr: 'manger',    en: 'eat' },
+  { id: 'w5',  emoji: '⚽', dar: 'الكورة',    tr: 'lkoura',  fr: 'ballon',    en: 'ball' },
+  { id: 'w6',  emoji: '🚗', dar: 'الطوموبيل', tr: 'tomobil', fr: 'voiture',   en: 'car' },
+  { id: 'w7',  emoji: '👩', dar: 'ماما',      tr: 'mama',    fr: 'maman',     en: 'mommy' },
+  { id: 'w8',  emoji: '👨', dar: 'بابا',      tr: 'baba',    fr: 'papa',      en: 'daddy' },
+  { id: 'w9',  emoji: '🤲', dar: 'عطيني',     tr: '3tini',   fr: 'donne-moi', en: 'give me' },
+  { id: 'w10', emoji: '🔁', dar: 'عاوتاني',   tr: '3awtani', fr: 'encore',    en: 'more' },
+  { id: 'w11', emoji: '🙋', dar: 'عاوني',     tr: '3awni',   fr: 'aide-moi',  en: 'help' },
+  { id: 'w12', emoji: '✋', dar: 'سالا',      tr: 'sala',    fr: 'fini',      en: 'all done' },
+  { id: 'w13', emoji: '👍', dar: 'إيه',       tr: 'iyeh',    fr: 'oui',       en: 'yes' },
+  { id: 'w14', emoji: '👎', dar: 'لا',        tr: 'la',      fr: 'non',       en: 'no' }
+];
+
+/* ---------- Outils ---------- */
+const $ = s => document.querySelector(s);
+function h(tag, attrs, ...kids) {
+  const el = document.createElement(tag);
+  if (attrs) for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on') && typeof v === 'function') el[k] = v;
+    else if (k === 'class') el.className = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return el;
+}
+let toastT = null;
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2400);
+}
+function pickFile(accept, capture) {
+  return new Promise(res => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = accept;
+    if (capture) i.setAttribute('capture', capture);
+    i.onchange = () => res(i.files && i.files[0] ? i.files[0] : null);
+    i.click();
+  });
+}
+const vkey = (id, lang) => 'vid_' + id + '_' + lang;
+const ikey = id => 'img_' + id;
+const label = (w, lang) => w[lang] || w.fr || w.en || w.dar || '?';
+const dayKey = t => new Date(t).toLocaleDateString('fr-CA');
+
+/* ---------- Stockage ---------- */
+const STORE = 'kelma_v1';
+let S;
+function load() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(STORE)); } catch (e) {}
+  S = Object.assign({ lang: 'dar', wait: 8, sound: true, translit: true, words: null, logs: [] }, d || {});
+  if (!Array.isArray(S.words)) S.words = DEFAULT_WORDS.map(w => ({ ...w, active: true }));
+  if (!Array.isArray(S.logs)) S.logs = [];
+  if (!LANGS[S.lang]) S.lang = 'dar';
+}
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(S)); }
+  catch (e) { toast('Sauvegarde impossible sur cet appareil'); }
+}
+
+const DB = {
+  db: null,
+  open() {
+    return new Promise((res, rej) => {
+      if (!('indexedDB' in window)) return rej(new Error('no idb'));
+      const r = indexedDB.open('kelma', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('media');
+      r.onsuccess = () => { this.db = r.result; res(); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+  _tx(mode, fn) {
+    return new Promise((res, rej) => {
+      if (!this.db) return rej(new Error('db closed'));
+      const tx = this.db.transaction('media', mode);
+      const req = fn(tx.objectStore('media'));
+      tx.oncomplete = () => res(req ? req.result : undefined);
+      tx.onerror = () => rej(tx.error);
+      tx.onabort = () => rej(tx.error);
+    });
+  },
+  put(k, v) { return this._tx('readwrite', s => { s.put(v, k); }); },
+  get(k)    { return this._tx('readonly',  s => s.get(k)); },
+  del(k)    { return this._tx('readwrite', s => { s.delete(k); }); },
+  keys()    { return this._tx('readonly',  s => s.getAllKeys()); },
+  clear()   { return this._tx('readwrite', s => { s.clear(); }); }
+};
+const mediaKeys = new Set();
+const urls = {};
+async function urlFor(k) {
+  if (urls[k]) return urls[k];
+  const b = await DB.get(k).catch(() => null);
+  if (!b) return null;
+  urls[k] = URL.createObjectURL(b);
+  return urls[k];
+}
+function dropUrl(k) { if (urls[k]) { URL.revokeObjectURL(urls[k]); delete urls[k]; } }
+async function putMedia(k, blob) { await DB.put(k, blob); mediaKeys.add(k); dropUrl(k); }
+async function delMedia(k) { await DB.del(k).catch(() => {}); mediaKeys.delete(k); dropUrl(k); }
+
+async function picEl(w) {
+  const k = ikey(w.id);
+  if (mediaKeys.has(k)) {
+    const u = await urlFor(k);
+    if (u) return h('img', { src: u, alt: '' });
+  }
+  return h('div', { class: 'emo' }, w.emoji || '⭐');
+}
+function resizeImage(file, max) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const u = URL.createObjectURL(file);
+    img.onload = () => {
+      const r = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u);
+      c.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); };
+    img.src = u;
+  });
+}
+
+/* ---------- Écran enfant ---------- */
+let gridToken = 0;
+async function renderGrid() {
+  const token = ++gridToken;
+  const act = S.words.filter(w => w.active);
+  const cards = [];
+  for (const w of act) {
+    const b = h('button', { class: 'card' }, await picEl(w), h('div', { class: 'lbl', dir: 'auto' }, label(w, S.lang)));
+    b.onclick = () => openPlayer(w);
+    cards.push(b);
+  }
+  if (token !== gridToken) return;
+  const g = $('#grid'); g.innerHTML = '';
+  if (!cards.length) g.append(h('p', { class: 'empty' }, "Aucun mot actif. Ouvre l'espace parent."));
+  else g.append(...cards);
+}
+
+/* ---------- Lecteur ---------- */
+let cur = null, closeT = null, waitT = null, locked = false;
+const vid = $('#vid');
+
+function buildResp() {
+  const r = $('#resp'); r.innerHTML = '';
+  for (const x of RESP) {
+    r.append(h('button', { 'data-r': x.k, onclick: () => respond(x.k) }, h('span', {}, x.e), x.l));
+  }
+}
+async function openPlayer(w) {
+  cur = w; locked = false; clearTimeout(closeT); clearTimeout(waitT);
+  $('#resp').classList.remove('locked');
+  $('#nomedia').textContent = 'Pas encore de vidéo dans cette langue. Dis le mot toi-même en montrant l\'objet, puis attends en silence.';
+  $('#player').hidden = false;
+  $('#pword').textContent = label(w, S.lang);
+  $('#ptr').textContent = (S.lang === 'dar' && S.translit && w.tr) ? w.tr : '';
+  stopRing();
+  $('.stage').classList.remove('portrait');
+  vid.pause(); vid.removeAttribute('src'); vid.load();
+  $('#bigPlay').hidden = true;
+  const k = vkey(w.id, S.lang);
+  if (mediaKeys.has(k)) {
+    const u = await urlFor(k);
+    if (cur !== w) return;
+    if (u) {
+      $('#fallback').hidden = true; vid.hidden = false; $('#nomedia').hidden = true;
+      vid.src = u; playVid();
+      return;
+    }
+  }
+  vid.hidden = true; $('#fallback').hidden = false; $('#nomedia').hidden = false;
+  const fp = $('#fbPic'); fp.innerHTML = ''; fp.append(await picEl(w));
+  speak(w);
+  waitT = setTimeout(() => { if (cur === w) startRing(); }, 1200);
+}
+function playVid() {
+  stopRing();
+  try { vid.currentTime = 0; } catch (e) {}
+  vid.muted = false; vid.volume = 1;
+  const p = vid.play();
+  if (p && p.catch) p.catch(() => { $('#bigPlay').hidden = false; });
+}
+vid.addEventListener('ended', startRing);
+vid.addEventListener('loadedmetadata', () => {
+  $('.stage').classList.toggle('portrait', vid.videoHeight > vid.videoWidth);
+});
+vid.addEventListener('error', async () => {
+  if (!cur || vid.hidden || !vid.getAttribute('src')) return;
+  const w = cur;
+  vid.hidden = true; $('#bigPlay').hidden = true; $('#fallback').hidden = false;
+  const fp = $('#fbPic'); fp.innerHTML = ''; fp.append(await picEl(w));
+  $('#nomedia').hidden = false;
+  $('#nomedia').textContent = 'Vidéo illisible sur ce téléphone (souvent le format HEVC). Dis le mot toi-même, puis refilme la vidéo.';
+  startRing();
+});
+vid.addEventListener('playing', () => { $('#bigPlay').hidden = true; });
+$('#bigPlay').onclick = playVid;
+function startRing() {
+  const r = $('#ring');
+  r.style.setProperty('--wait', S.wait + 's');
+  r.classList.remove('run'); void r.getBoundingClientRect(); r.classList.add('run');
+}
+function stopRing() { $('#ring').classList.remove('run'); }
+$('#replay').onclick = () => {
+  if (!cur) return;
+  if (!vid.hidden && vid.src) playVid();
+  else { stopRing(); speak(cur); clearTimeout(waitT); waitT = setTimeout(startRing, 1200); }
+};
+$('#pclose').onclick = closePlayer;
+function closePlayer() {
+  clearTimeout(closeT); clearTimeout(waitT);
+  vid.pause(); stopRing();
+  $('#player').hidden = true; cur = null;
+  if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch (e) {} }
+}
+function respond(r) {
+  if (!cur || locked) return;
+  locked = true; $('#resp').classList.add('locked');
+  S.logs.push({ t: Date.now(), w: cur.id, l: S.lang, r });
+  save();
+  if (r !== 'rien') reward();
+  closeT = setTimeout(closePlayer, r === 'rien' ? 500 : 1700);
+}
+function speak(w) {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    const u = new SpeechSynthesisUtterance(label(w, S.lang));
+    u.lang = LANGS[S.lang].tts; u.rate = 0.8;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+  } catch (e) {}
+}
+
+/* ---------- Récompense ---------- */
+let AC = null;
+function reward() {
+  const R = $('#reward'); R.innerHTML = ''; R.hidden = false;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const n = reduce ? 1 : 7;
+  for (let i = 0; i < n; i++) {
+    const s = h('span', { class: 'star' }, '★');
+    s.style.left = reduce ? '45%' : (8 + Math.random() * 80) + '%';
+    s.style.animationDelay = (i * 0.08) + 's';
+    R.append(s);
+  }
+  if (S.sound) chime();
+  setTimeout(() => { R.hidden = true; R.innerHTML = ''; }, 1700);
+}
+function chime() {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    if (AC.state === 'suspended') AC.resume();
+    const t = AC.currentTime;
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      const o = AC.createOscillator(), g = AC.createGain();
+      const s = t + i * 0.12;
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.linearRampToValueAtTime(0.16, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.5);
+      o.connect(g); g.connect(AC.destination);
+      o.start(s); o.stop(s + 0.55);
+    });
+  } catch (e) {}
+}
+
+/* ---------- Accès parent (appui long) ---------- */
+let gateT = null;
+const gear = $('#gear');
+gear.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  gear.classList.add('hold');
+  gateT = setTimeout(() => { gear.classList.remove('hold'); openParent(); }, 1500);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev =>
+  gear.addEventListener(ev, () => { clearTimeout(gateT); gear.classList.remove('hold'); }));
+gear.addEventListener('contextmenu', e => e.preventDefault());
+
+function openParent() { $('#parent').hidden = false; showTab('mots'); }
+$('#pexit').onclick = () => { $('#parent').hidden = true; renderGrid(); };
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(t) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['mots', 'journal', 'reglages', 'guide'].forEach(x => { $('#tab-' + x).hidden = x !== t; });
+  if (t === 'mots') renderMots();
+  if (t === 'journal') renderJournal();
+  if (t === 'reglages') renderSettings();
+  if (t === 'guide') renderGuide();
+}
+
+/* ---------- Onglet Mots ---------- */
+async function renderMots() {
+  const s = $('#tab-mots');
+  const list = h('div', { class: 'wlist' });
+  for (const w of S.words) {
+    const chips = h('div', { class: 'chips' }, Object.keys(LANGS).map(l => {
+      const ok = mediaKeys.has(vkey(w.id, l));
+      return h('span', { class: 'chip' + (ok ? ' ok' : '') }, (ok ? '🎬 ' : '○ ') + LANGS[l].name);
+    }));
+    const row = h('button', { class: 'wrow' + (w.active ? '' : ' off'), onclick: () => openEditor(w) },
+      h('div', { class: 'mini' }, await picEl(w)),
+      h('div', { class: 'wtxt' },
+        h('b', { dir: 'auto' }, w.dar || label(w, 'fr')),
+        h('span', {}, [w.fr, w.en].filter(Boolean).join(' · ') + (w.active ? '' : ' (masqué)')),
+        chips));
+    list.append(row);
+  }
+  s.innerHTML = '';
+  s.append(
+    h('button', { class: 'primary', onclick: () => openEditor(null) }, '+ Ajouter un mot'),
+    h('p', { class: 'note' }, 'Commence avec 10 à 15 mots qu\'il veut vraiment. Touche un mot pour le modifier ou filmer ses vidéos.'),
+    list);
+}
+
+/* ---------- Éditeur de mot ---------- */
+function openEditor(w) {
+  const isNew = !w;
+  const d = isNew
+    ? { id: 'w' + Date.now().toString(36), emoji: '⭐', dar: '', tr: '', fr: '', en: '', active: true }
+    : { ...w };
+  const E = $('#editor'); E.innerHTML = ''; E.hidden = false;
+
+  const fld = (k, lab, dir) => {
+    const i = h('input', { value: d[k] || '', dir: dir || 'auto' });
+    i.oninput = () => { d[k] = i.value; };
+    return h('label', { class: 'fld' }, h('span', {}, lab), i);
+  };
+
+  const photoBox = h('div', {});
+  async function drawPhoto() {
+    const hasImg = mediaKeys.has(ikey(d.id));
+    const pic = await picEl(d);
+    photoBox.innerHTML = '';
+    photoBox.append(
+      h('div', { class: 'mini big' }, pic),
+      h('div', { class: 'row' },
+        h('button', { onclick: async () => {
+          const f = await pickFile('image/*');
+          if (!f) return;
+          try { await putMedia(ikey(d.id), await resizeImage(f, 600)); toast('Photo enregistrée'); }
+          catch (e) { toast('Photo impossible à lire'); }
+          drawPhoto();
+        } }, '📷 Choisir une photo'),
+        hasImg ? h('button', { class: 'ghost', onclick: async () => { await delMedia(ikey(d.id)); drawPhoto(); } }, 'Retirer la photo') : null));
+  }
+
+  const vidBox = h('div', {});
+  const preview = h('div', { class: 'preview' });
+  function drawVids() {
+    vidBox.innerHTML = '';
+    for (const l of Object.keys(LANGS)) {
+      const k = vkey(d.id, l);
+      const has = mediaKeys.has(k);
+      vidBox.append(h('div', { class: 'vrow' },
+        h('b', {}, LANGS[l].name),
+        h('span', { class: 'st' + (has ? ' ok' : '') }, has ? 'Vidéo prête' : 'Pas de vidéo'),
+        h('div', { class: 'row' },
+          h('button', { onclick: () => addVideo(k, 'environment') }, '🎥 Filmer'),
+          h('button', { onclick: () => addVideo(k, null) }, '📁 Importer'),
+          has ? h('button', { onclick: () => showPreview(k) }, '▶ Voir') : null,
+          has ? h('button', { class: 'ghost danger', onclick: async () => { await delMedia(k); preview.innerHTML = ''; drawVids(); } }, 'Supprimer') : null)));
+    }
+  }
+  async function addVideo(k, cap) {
+    const f = await pickFile('video/*', cap);
+    if (!f) return;
+    const mb = Math.round(f.size / 1048576);
+    if (mb > 80 && !confirm('Vidéo lourde (' + mb + ' Mo). Une vidéo de 5 à 10 secondes suffit. La garder quand même ?')) return;
+    try { await putMedia(k, f); toast('Vidéo enregistrée'); }
+    catch (e) { toast('Échec : mémoire du téléphone pleine ?'); }
+    drawVids();
+  }
+  async function showPreview(k) {
+    const u = await urlFor(k);
+    preview.innerHTML = '';
+    if (!u) { toast('Vidéo introuvable, refais-la'); return; }
+    const v = h('video', { src: u, controls: true, playsinline: true });
+    v.onerror = () => {
+      preview.innerHTML = '';
+      preview.append(h('p', { class: 'note danger' }, 'Ce téléphone ne peut pas lire cette vidéo. Souvent, c\'est le format HEVC de la caméra. Désactive « Vidéos haute efficacité » dans les réglages de l\'appareil photo, puis refilme.'));
+    };
+    preview.append(v);
+  }
+
+  const act = h('input', { type: 'checkbox' }); act.checked = d.active !== false;
+  act.onchange = () => { d.active = act.checked; };
+
+  async function cancel() {
+    if (isNew) {
+      for (const l of Object.keys(LANGS)) await delMedia(vkey(d.id, l));
+      await delMedia(ikey(d.id));
+    }
+    E.hidden = true; renderMots();
+  }
+  function commit() {
+    if (!(d.dar || d.fr || d.en).trim()) { toast('Écris le mot dans au moins une langue'); return; }
+    d.emoji = (d.emoji || '').trim() || '⭐';
+    if (isNew) S.words.push(d);
+    else S.words = S.words.map(x => x.id === d.id ? d : x);
+    save(); E.hidden = true; renderMots(); renderGrid(); toast('Mot enregistré');
+  }
+  async function remove() {
+    if (!confirm('Supprimer ce mot et ses vidéos ? Le journal garde son historique.')) return;
+    for (const l of Object.keys(LANGS)) await delMedia(vkey(d.id, l));
+    await delMedia(ikey(d.id));
+    S.words = S.words.filter(x => x.id !== d.id);
+    save(); E.hidden = true; renderMots(); renderGrid();
+  }
+
+  E.append(
+    h('div', { class: 'phead' }, h('h2', {}, isNew ? 'Nouveau mot' : 'Modifier le mot'), h('button', { onclick: commit }, 'Enregistrer')),
+    h('div', { class: 'box', style: 'margin-top:14px' },
+      h('h3', {}, 'Le mot'),
+      fld('dar', 'Darija (lettres arabes)', 'rtl'),
+      fld('tr', 'Darija (lettres latines, optionnel)', 'ltr'),
+      fld('fr', 'Français', 'ltr'),
+      fld('en', 'English', 'ltr'),
+      fld('emoji', 'Emoji (si pas de photo)', 'ltr'),
+      h('label', { class: 'check' }, act, 'Afficher ce mot à l\'enfant')),
+    h('div', { class: 'box' }, h('h3', {}, 'Photo de la carte'), photoBox,
+      h('p', { class: 'note' }, 'Une vraie photo de son objet à lui (sa tasse, son ballon) marche mieux qu\'un dessin.')),
+    h('div', { class: 'box' }, h('h3', {}, 'Vidéos (une par langue)'), vidBox, preview,
+      h('p', { class: 'note' }, 'Un enfant de la famille, de face, dit le mot en montrant l\'objet. 5 à 10 secondes. Demande l\'accord de ses parents.')),
+    h('div', { class: 'row' },
+      h('button', { onclick: cancel }, 'Annuler'),
+      isNew ? null : h('button', { class: 'ghost danger', onclick: remove }, 'Supprimer le mot')));
+  drawPhoto(); drawVids();
+  E.scrollTop = 0;
+}
+
+/* ---------- Onglet Journal ---------- */
+let jRange = 7;
+function renderJournal() {
+  const s = $('#tab-journal'); s.innerHTML = '';
+  const since = jRange ? Date.now() - jRange * 864e5 : 0;
+  const L = S.logs.filter(x => x.t >= since);
+  const pos = L.filter(x => x.r !== 'rien').length;
+  const mots = L.filter(x => x.r === 'mot').length;
+
+  s.append(h('div', { class: 'seg', style: 'margin-bottom:12px' },
+    [[7, '7 jours'], [30, '30 jours'], [0, 'Tout']].map(([v, t]) =>
+      h('button', { class: jRange === v ? 'on' : '', onclick: () => { jRange = v; renderJournal(); } }, t))));
+
+  s.append(h('div', { class: 'stats' },
+    h('div', { class: 'stat' }, h('b', {}, L.length), h('span', {}, 'cartes proposées')),
+    h('div', { class: 'stat' }, h('b', {}, L.length ? Math.round(pos * 100 / L.length) + '%' : '0'), h('span', {}, 'avec une réponse')),
+    h('div', { class: 'stat' }, h('b', {}, mots), h('span', {}, 'mots dits'))));
+
+  if (!L.length) {
+    s.append(h('p', { class: 'note' }, 'Rien encore sur cette période. Chaque réponse touchée dans le lecteur s\'ajoute ici.'));
+  } else {
+    const by = {};
+    for (const x of L) {
+      const o = by[x.w] || (by[x.w] = { rien: 0, geste: 0, son: 0, mot: 0, last: 0 });
+      o[x.r] = (o[x.r] || 0) + 1; o.last = Math.max(o.last, x.t);
+    }
+    const name = id => { const w = S.words.find(x => x.id === id); return w ? (w.dar || label(w, 'fr')) : '(supprimé)'; };
+    const rows = Object.entries(by).sort((a, b) => (b[1].geste + b[1].son + b[1].mot) - (a[1].geste + a[1].son + a[1].mot));
+    s.append(h('div', { class: 'box' }, h('h3', {}, 'Par mot'),
+      h('table', {},
+        h('tr', {}, h('th', {}, 'Mot'), RESP.map(r => h('th', {}, r.l))),
+        rows.map(([id, o]) => h('tr', {}, h('td', { dir: 'auto' }, name(id)), RESP.map(r => h('td', {}, o[r.k] || 0)))))));
+
+    const days = Math.min(jRange || 30, 30);
+    const tally = {};
+    for (const x of L) { const k = dayKey(x.t); const o = tally[k] || (tally[k] = { n: 0, p: 0 }); o.n++; if (x.r !== 'rien') o.p++; }
+    const box = h('div', { class: 'box' }, h('h3', {}, 'Réponses par jour'));
+    for (let i = days - 1; i >= 0; i--) {
+      const k = dayKey(Date.now() - i * 864e5);
+      const o = tally[k] || { n: 0, p: 0 };
+      const pct = o.n ? Math.round(o.p * 100 / o.n) : 0;
+      box.append(h('div', { class: 'day' }, h('span', { class: 'd' }, k.slice(5)),
+        h('div', { class: 'bar' }, h('i', { style: 'width:' + pct + '%' })),
+        h('span', { class: 'n' }, o.p + '/' + o.n)));
+    }
+    s.append(box);
+  }
+
+  s.append(h('div', { class: 'row' },
+    h('button', { onclick: exportData }, '⬇ Exporter'),
+    h('button', { onclick: copyData }, '📋 Copier'),
+    h('button', { class: 'ghost danger', onclick: () => {
+      if (!confirm('Effacer tout le journal ?')) return;
+      S.logs = []; save(); renderJournal();
+    } }, 'Effacer le journal')));
+  s.append(h('p', { class: 'note' }, 'Montre ce journal à l\'orthophoniste : il aide à choisir les prochains mots.'));
+}
+function dataJSON() {
+  return JSON.stringify({ app: 'Kelma', exported: new Date().toISOString(), words: S.words, logs: S.logs }, null, 2);
+}
+function exportData() {
+  try {
+    const b = new Blob([dataJSON()], { type: 'application/json' });
+    const a = h('a', { href: URL.createObjectURL(b), download: 'kelma-journal-' + dayKey(Date.now()) + '.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  } catch (e) { copyData(); }
+}
+async function copyData() {
+  try { await navigator.clipboard.writeText(dataJSON()); toast('Journal copié'); }
+  catch (e) { toast('Copie impossible sur cet appareil'); }
+}
+
+/* ---------- Onglet Réglages ---------- */
+async function renderSettings() {
+  const s = $('#tab-reglages'); s.innerHTML = '';
+  s.append(h('div', { class: 'box' }, h('h3', {}, 'Langue des cartes et des vidéos'),
+    h('div', { class: 'seg' }, Object.keys(LANGS).map(l =>
+      h('button', { class: S.lang === l ? 'on' : '', onclick: () => { S.lang = l; save(); renderSettings(); renderGrid(); } }, LANGS[l].name)))));
+
+  const val = h('b', {}, S.wait + ' s');
+  const rng = h('input', { type: 'range', min: 3, max: 15, step: 1, value: S.wait, style: 'width:100%' });
+  rng.oninput = () => { S.wait = +rng.value; val.textContent = S.wait + ' s'; };
+  rng.onchange = save;
+  s.append(h('div', { class: 'box' }, h('h3', {}, 'Temps d\'attente après la vidéo : ', val), rng,
+    h('p', { class: 'note' }, 'Le petit cercle tourne pendant ce temps. Reste silencieux et laisse-le essayer.')));
+
+  const snd = h('input', { type: 'checkbox' }); snd.checked = S.sound;
+  snd.onchange = () => { S.sound = snd.checked; save(); };
+  const tr = h('input', { type: 'checkbox' }); tr.checked = S.translit;
+  tr.onchange = () => { S.translit = tr.checked; save(); };
+  s.append(h('div', { class: 'box' }, h('h3', {}, 'Affichage et son'),
+    h('label', { class: 'check' }, snd, 'Son doux de récompense'),
+    h('label', { class: 'check' }, tr, 'Darija aussi en lettres latines')));
+
+  const st = h('p', { class: 'note' }, 'Espace utilisé : calcul…');
+  s.append(h('div', { class: 'box' }, h('h3', {}, 'Mémoire'), st,
+    h('div', { class: 'row' },
+      h('button', { onclick: async () => {
+        if (!confirm('Remettre la liste de mots par défaut ? Les vidéos des mots de base restent.')) return;
+        const keep = S.words.filter(w => !DEFAULT_WORDS.some(d => d.id === w.id));
+        S.words = DEFAULT_WORDS.map(w => ({ ...w, active: true })).concat(keep);
+        save(); renderGrid(); toast('Mots de base remis');
+      } }, 'Remettre les mots de base'),
+      h('button', { class: 'ghost danger', onclick: async () => {
+        if (!confirm('Tout effacer : mots, vidéos, photos et journal ?')) return;
+        if (!confirm('Vraiment tout ? Ça ne peut pas être annulé.')) return;
+        await DB.clear().catch(() => {});
+        Object.keys(urls).forEach(dropUrl); mediaKeys.clear();
+        try { localStorage.removeItem(STORE); } catch (e) {}
+        load(); save(); renderSettings(); renderGrid(); toast('Tout est effacé');
+      } }, 'Tout effacer'))));
+  if (navigator.storage && navigator.storage.estimate) {
+    try {
+      const e = await navigator.storage.estimate();
+      st.textContent = 'Espace utilisé : ' + Math.round((e.usage || 0) / 1048576) + ' Mo, ' + mediaKeys.size + ' fichier(s) média.';
+    } catch (e) { st.textContent = mediaKeys.size + ' fichier(s) média.'; }
+  } else st.textContent = mediaKeys.size + ' fichier(s) média.';
+}
+
+/* ---------- Onglet Guide ---------- */
+function renderGuide() {
+  const s = $('#tab-guide'); if (s.childElementCount) return;
+  s.append(h('div', { class: 'box' },
+    h('h3', {}, 'Comment faire une séance'),
+    h('ol', {},
+      h('li', {}, 'Assieds-toi à côté de l\'enfant, à sa hauteur.'),
+      h('li', {}, 'Laisse-le choisir une carte. Ne lui demande pas de répéter.'),
+      h('li', {}, 'Après la vidéo, attends en silence pendant que le cercle tourne.'),
+      h('li', {}, 'Dès qu\'il essaie, même un peu, touche Geste, Son ou Mot. Touche Rien s\'il ne réagit pas.'),
+      h('li', {}, 'Donne-lui tout de suite la vraie chose : l\'eau, le ballon, le câlin.'),
+      h('li', {}, '5 à 10 minutes, quelques fois par jour. Arrête avant qu\'il se lasse.'),
+      h('li', {}, 'Refais le même mot en vrai pendant la journée.'))),
+    h('div', { class: 'box' },
+      h('h3', {}, 'Bien filmer les vidéos'),
+      h('ol', {},
+        h('li', {}, 'Un enfant de la famille de son âge, ou toi, de face, bien éclairé.'),
+        h('li', {}, 'Il dit le mot clairement en montrant ou en utilisant l\'objet.'),
+        h('li', {}, 'Il finit en regardant la caméra, l\'air d\'attendre une réponse.'),
+        h('li', {}, '5 à 10 secondes, sans musique ni bruit autour.'),
+        h('li', {}, 'Dès que ton enfant dit un mot, filme-le aussi : se voir réussir aide beaucoup.'))),
+    h('p', { class: 'note' }, 'Kelma est un outil de pratique à la maison. Il ne remplace pas un orthophoniste. Si l\'enfant perd des mots ou des habiletés qu\'il avait, consulte rapidement.'));
+}
+
+/* ---------- Retour Android et clavier ---------- */
+function closeTop() {
+  if (!$('#editor').hidden) { $('#editor').hidden = true; renderMots(); return true; }
+  if (!$('#player').hidden) { closePlayer(); return true; }
+  if (!$('#parent').hidden) { $('#parent').hidden = true; renderGrid(); return true; }
+  return false;
+}
+document.addEventListener('backbutton', e => { if (closeTop()) e.preventDefault(); }, false);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeTop(); });
+
+/* ---------- Démarrage ---------- */
+(async function init() {
+  load();
+  buildResp();
+  try {
+    await DB.open();
+    (await DB.keys()).forEach(k => mediaKeys.add(k));
+  } catch (e) { toast('Stockage des vidéos indisponible sur cet appareil'); }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  renderGrid();
+})();
+</script>
+</body>
+</html>
